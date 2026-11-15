@@ -20,6 +20,18 @@
     }
   }
 
+  &.bulk-tools .form-group:has([data-action='repairWalls']) {
+    > label {
+      flex: 1;
+      white-space: nowrap;
+    }
+
+    > .form-fields {
+      flex: none;
+      width: auto;
+    }
+  }
+
   &.bulk-tools fieldset > .form-footer {
     margin-top: 0.25rem;
   }

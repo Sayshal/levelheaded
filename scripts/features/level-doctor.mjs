@@ -335,7 +335,7 @@ const CHECKS = [
       for (const token of scene.tokens) {
         const level = scene.levels.get(token._source.level);
         if (!level) lost.push(token);
-        else if (token.elevation < level.elevation.bottom || token.elevation > level.elevation.top) outside.push(token);
+        else if (token.elevation < level.elevation.bottom || token.elevation >= level.elevation.top) outside.push(token);
       }
       const issues = [];
       const names = (tokens) => tokens.map((token) => token.name).join(', ');

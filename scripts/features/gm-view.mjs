@@ -74,13 +74,32 @@ export class GMView {
    * @returns {void}
    */
   static #overrideOnControl() {
+    const keepView = () => game.user.isGM && game.settings.get(MODULE.ID, MODULE.SETTINGS.KEEP_VIEW_WHEN_SELECTING);
     const Token = foundry.canvas.placeables.Token;
     const onControl = Token.prototype._onControl;
     Token.prototype._onControl = function (options = {}) {
-      const keepView = game.user.isGM && game.settings.get(MODULE.ID, MODULE.SETTINGS.KEEP_VIEW_WHEN_SELECTING);
-      return onControl.call(this, keepView ? { ...options, releaseOthers: false } : options);
+      return onControl.call(this, keepView() ? { ...options, switchView: false } : options);
+    };
+    for (const method of ['_onClickLeft', '_onClickRight']) {
+      const onClick = Token.prototype[method];
+      Token.prototype[method] = function (event) {
+        const result = onClick.call(this, event);
+        if (keepView()) {
+          GMView.#clickedToken = this.document.id;
+          setTimeout(() => (GMView.#clickedToken = null), foundry.canvas.interaction.MouseInteractionManager.DOUBLE_CLICK_TIME_MS + 1);
+        }
+        return result;
+      };
+    }
+    const view = Scene.prototype.view;
+    Scene.prototype.view = function (options = {}) {
+      if (GMView.#clickedToken && options.controlledTokens?.length === 1 && options.controlledTokens[0] === GMView.#clickedToken) return Promise.resolve();
+      return view.call(this, options);
     };
   }
+
+  /** @type {string|null} The token a GM just clicked, whose delayed core view switch is skipped. */
+  static #clickedToken = null;
 
   /**
    * Add the hide-above toggle to the token controls.

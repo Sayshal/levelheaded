@@ -51,7 +51,7 @@ export class LevelDoctorApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** @inheritdoc */
   get title() {
-    return _loc('LEVELHEADED.Doctor.WindowTitle', { scene: this.scene.name, count: this.issues.length });
+    return _loc('LEVELHEADED.Doctor.WindowTitle', { scene: this.scene.name, count: this.issues.filter((issue) => issue.severity === 'error').length });
   }
 
   /** @inheritdoc */

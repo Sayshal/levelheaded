@@ -2,11 +2,14 @@ import { SurfaceTemplateApp } from '../apps/surface-template.mjs';
 import { MODULE } from '../constants.mjs';
 import { addTool, floorRegionData, levelBelow } from '../utils.mjs';
 
+const TRAPDOOR_LID = 'LEVELHEADED.Templates.Trapdoor.Lid';
+const TRAPDOOR_DROP = 'LEVELHEADED.Templates.Trapdoor.Drop';
+
 /** @type {Object<string, object[]>} defineSurface behaviors per template, each with a localized name key. */
 export const SURFACES = {
   roof: [{ name: 'LEVELHEADED.Templates.Type.roof', occlusion: true, exposure: true, culling: true }],
   balcony: [{ name: 'LEVELHEADED.Templates.Type.balcony', occlusion: true, exposure: true }],
-  trapdoor: [{ name: 'LEVELHEADED.Templates.Trapdoor.Lid', occlusion: true }],
+  trapdoor: [{ name: TRAPDOOR_LID, occlusion: true }],
   pair: [
     { name: 'LEVELHEADED.Templates.Pair.Vision', occlusion: false },
     { name: 'LEVELHEADED.Templates.Pair.Fade', light: false, move: false, sight: false, sound: false, occlusion: true }
@@ -24,7 +27,7 @@ export const SURFACES = {
 export function templateData(region, type, level, below) {
   const behaviors = SURFACES[type].map(({ name, ...system }) => ({ name: _loc(name), ...system }));
   const { elevation, levels, behaviors: surfaces } = floorRegionData(level, below, { name: region.name, shapes: [], behaviors });
-  if (type === 'trapdoor') surfaces.push({ type: MODULE.BEHAVIOR_TYPE, name: _loc('LEVELHEADED.Templates.Trapdoor.Drop'), disabled: true, system: { destination: 'other' } });
+  if (type === 'trapdoor') surfaces.push({ type: MODULE.BEHAVIOR_TYPE, name: _loc(TRAPDOOR_DROP), disabled: true, system: { destination: 'other' } });
   return { update: { elevation, levels, 'restriction.enabled': false, [`flags.${MODULE.ID}.${MODULE.FLAGS.TEMPLATE}`]: type }, behaviors: surfaces };
 }
 
@@ -37,8 +40,14 @@ export function templateData(region, type, level, below) {
  */
 export async function applyTemplate(regions, type, level) {
   const below = levelBelow(level.parent, level);
+  const names = [...Object.values(SURFACES).flatMap((surfaces) => surfaces.map((surface) => surface.name)), TRAPDOOR_DROP];
   for (const region of regions) {
     const { update, behaviors } = templateData(region, type, level, below);
+    if (region.getFlag(MODULE.ID, MODULE.FLAGS.TEMPLATE))
+      await region.deleteEmbeddedDocuments(
+        'RegionBehavior',
+        templateBehaviors(region, names).map((behavior) => behavior.id)
+      );
     await region.update(update);
     await region.createEmbeddedDocuments('RegionBehavior', behaviors);
     if (type === 'trapdoor') await cutHoles(region, level);
@@ -57,7 +66,21 @@ async function cutHoles(trapdoor, level) {
   for (const surface of trapdoor.parent.getSurfaces({ level: level.id })) {
     if (surface.region !== trapdoor && surface.elevation === level.elevation.bottom) floors.add(surface.region);
   }
-  for (const floor of floors) await floor.update({ shapes: [...floor._source.shapes, ...holes] });
+  for (const floor of floors) {
+    const missing = holes.filter((hole) => !floor._source.shapes.some((shape) => foundry.utils.objectsEqual(shape, hole)));
+    if (missing.length) await floor.update({ shapes: [...floor._source.shapes, ...missing] });
+  }
+}
+
+/**
+ * A region's surface and level-change behaviors created by a template.
+ * @param {RegionDocument} region The region
+ * @param {string[]} names Localization keys of the template behavior names
+ * @returns {RegionBehavior[]} The matching behaviors
+ */
+function templateBehaviors(region, names) {
+  const localized = new Set(names.map((name) => _loc(name)));
+  return region.behaviors.filter((behavior) => (behavior.type === 'defineSurface' || behavior.type === MODULE.BEHAVIOR_TYPE) && localized.has(behavior.name));
 }
 
 /** Surface templates applied to selected regions, and the trapdoor toggle. */
@@ -107,7 +130,7 @@ export class Templates {
       trapdoors.map((trapdoor) =>
         trapdoor.updateEmbeddedDocuments(
           'RegionBehavior',
-          trapdoor.behaviors.filter((behavior) => behavior.type === 'defineSurface' || behavior.type === MODULE.BEHAVIOR_TYPE).map((behavior) => ({ _id: behavior.id, disabled: !behavior.disabled }))
+          templateBehaviors(trapdoor, [TRAPDOOR_LID, TRAPDOOR_DROP]).map((behavior) => ({ _id: behavior.id, disabled: !behavior.disabled }))
         )
       )
     );

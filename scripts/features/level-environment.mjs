@@ -81,7 +81,7 @@ export class LevelEnvironment {
     if (!canvas.level) return;
     const { darkness, globalLight } = LevelEnvironment.overrides();
     config.environment ??= {};
-    config.environment.darknessLevel ??= darkness ?? canvas.scene._source.environment.darknessLevel;
+    config.environment.darknessLevel = darkness ?? config.environment.darknessLevel ?? canvas.scene._source.environment.darknessLevel;
     if (globalLight) config.environment.globalLight = { ...config.environment.globalLight, enabled: globalLight === 'on' };
   }
 
